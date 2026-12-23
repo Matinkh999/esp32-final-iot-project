@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>داشبورد پایش و کنترل اینترنت اشیا — esp32_1</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: "Vazirmatn", "Tahoma", sans-serif; }
+    body {
+      margin: 0;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    header h1 { margin: 0; font-size: 1.4rem; }
+    .badge {
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      background: #0ea5e922;
+      border: 1px solid var(--accent);
+      color: var(--accent);
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card .label { color: var(--muted); font-size: 0.9rem; margin-bottom: 8px; }
+    .card .value { font-size: 1.9rem; font-weight: 700; direction: ltr; text-align: right; }
+    .sub { color: var(--muted); font-size: 0.8rem; margin-top: 6px; }
+    .controls { display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.2s;
+    }
+    button:hover { opacity: 0.88; }
+    .btn-on { background: var(--ok); color: #052e16; }
+    .btn-off { background: var(--danger); color: #fff; }
+    .btn-test { background: var(--warn); color: #1c1917; }
+    .status-pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 0.9rem;
+    }
+    .status-on { background: #22c55e33; color: #4ade80; }
+    .status-off { background: #ef444433; color: #f87171; }
+    .chart-wrap { height: 280px; position: relative; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.88rem; }
+    th, td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: right;
+    }
+    th { color: var(--muted); font-weight: 600; }
+    .mono { direction: ltr; font-family: monospace; font-size: 0.83rem; }
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 860px) { .row-2 { grid-template-columns: 1fr; } }
+    .msg { margin-top: 10px; font-size: 0.85rem; color: var(--accent); min-height: 20px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>داشبورد امن اینترنت اشیا — پروژه نهایی ESP32</h1>
+      <span class="badge mono">Device: esp32_1 | TLS MQTT :8883</span>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <div class="label">دمای فیلترشده (میانگین متحرک)</div>
+        <div class="value" id="avgTemp">-- °C</div>
+        <div class="sub">دمای خام: <span id="rawTemp">--</span> °C</div>
+      </div>
+      <div class="card">
+        <div class="label">رطوبت نسبی (DHT22)</div>
+        <div class="value" id="humidity">-- %</div>
+        <div class="sub">بازه خوانش: هر ۳ ثانیه</div>
+      </div>
+      <div class="card">
+        <div class="label">وضعیت رله و LED آبی</div>
+        <div class="value"><span id="relayBadge" class="status-pill status-off">OFF</span></div>
+        <div class="sub">GPIO 23 (RELAY_ON = HIGH)</div>
+      </div>
+      <div class="card">
+        <div class="label">کنترل عملگر (Allow-List)</div>
+        <div class="controls">
+          <button class="btn-on" onclick="sendRelay('ON')">روشن (ON)</button>
+          <button class="btn-off" onclick="sendRelay('OFF')">خاموش (OFF)</button>
+          <button class="btn-test" onclick="sendRelay('HACK')" title="تست رد فرمان نامعتبر">تست فرمان نامعتبر</button>
+        </div>
+        <div class="msg" id="actionMsg"></div>
+      </div>
+    </div>
+
+    <div class="row-2">
+      <div class="card">
+        <div class="label">نمودار تغییرات دما و رطوبت</div>
+        <div class="chart-wrap">
+          <canvas id="telemetryChart"></canvas>
+        </div>
+      </div>
+      <div class="card">
+        <div class="label">گزارش ممیزی امنیت (Audit Log)</div>
+        <table>
+          <thead>
+            <tr>
+              <th>رویداد</th>
+              <th>جزئیات</th>
+              <th>زمان</th>
+            </tr>
+          </thead>
+          <tbody id="auditBody">
+            <tr><td colspan="3" style="color:var(--muted)">در حال دریافت داده...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = window.API_BASE || "http://localhost:5000";
+    const DEVICE_ID = "esp32_1";
+
+    const ctx = document.getElementById("telemetryChart").getContext("2d");
+    const chart = new Chart(ctx, {
+      type: "line",
+      data: {
+        labels: [],
+        datasets: [
+          {
+            label: "دمای فیلترشده (°C)",
+            data: [],
+            borderColor: "#38bdf8",
+            backgroundColor: "rgba(56,189,248,0.15)",
+            tension: 0.3,
+            fill: true
+          },
+          {
+            label: "رطوبت (%)",
+            data: [],
+            borderColor: "#22c55e",
+            backgroundColor: "rgba(34,197,94,0.10)",
+            tension: 0.3,
+            fill: false
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { labels: { color: "#e2e8f0" } } },
+        scales: {
+          x: { ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } },
+          y: { ticks: { color: "#94a3b8" }, grid: { color: "#334155" } }
+        }
+      }
+    });
+
+    function fmtTime(iso) {
+      if (!iso) return "--";
+      try {
+        return new Date(iso).toLocaleTimeString("fa-IR");
+      } catch {
+        return iso;
+      }
+    }
+
+    async function refreshAll() {
+      try {
+        const [latestRes, histRes, auditRes] = await Promise.all([
+          fetch(`${API_BASE}/api/devices/${DEVICE_ID}/latest`),
+          fetch(`${API_BASE}/api/devices/${DEVICE_ID}/history?limit=25`),
+          fetch(`${API_BASE}/api/devices/${DEVICE_ID}/audit?limit=10`)
+        ]);
+
+        if (latestRes.ok) {
+          const d = await latestRes.json();
+          document.getElementById("avgTemp").textContent = `${Number(d.avg_temp).toFixed(1)} °C`;
+          document.getElementById("rawTemp").textContent = Number(d.raw_temp).toFixed(1);
+          document.getElementById("humidity").textContent = `${Number(d.humidity).toFixed(1)} %`;
+          const badge = document.getElementById("relayBadge");
+          const isOn = (d.relay || "").toUpperCase() === "ON";
+          badge.textContent = isOn ? "ON" : "OFF";
+          badge.className = `status-pill ${isOn ? "status-on" : "status-off"}`;
+        }
+
+        if (histRes.ok) {
+          const h = await histRes.json();
+          const items = h.items || [];
+          chart.data.labels = items.map(x => fmtTime(x.ts));
+          chart.data.datasets[0].data = items.map(x => x.avg_temp);
+          chart.data.datasets[1].data = items.map(x => x.humidity);
+          chart.update();
+        }
+
+        if (auditRes.ok) {
+          const a = await auditRes.json();
+          const rows = a.items || [];
+          const tbody = document.getElementById("auditBody");
+          if (rows.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="3" style="color:var(--muted)">رکوردی ثبت نشده است.</td></tr>';
+          } else {
+            tbody.innerHTML = rows.map(r => `
+              <tr>
+                <td class="mono">${r.event}</td>
+                <td class="mono">${r.detail || ""}</td>
+                <td>${fmtTime(r.ts)}</td>
+              </tr>
+            `).join("");
+          }
+        }
+      } catch (err) {
+        console.warn("Refresh error:", err);
+      }
+    }
+
+    async function sendRelay(cmd) {
+      const msgEl = document.getElementById("actionMsg");
+      msgEl.textContent = `در حال ارسال فرمان ${cmd}...`;
+      try {
+        const res = await fetch(`${API_BASE}/api/devices/${DEVICE_ID}/relay`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ state: cmd })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          msgEl.textContent = `فرمان ${data.command} منتشر شد.`;
+        } else {
+          msgEl.textContent = `رد شد (${res.status}): ${data.error || "invalid"}`;
+        }
+        setTimeout(refreshAll, 500);
+      } catch (err) {
+        msgEl.textContent = "خطا در ارتباط با سرور Backend.";
+      }
+    }
+
+    refreshAll();
+    setInterval(refreshAll, 3000);
+  </script>
+</body>
+</html>
