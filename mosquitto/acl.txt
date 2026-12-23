@@ -1,0 +1,21 @@
+# Mosquitto Access Control List (ACL) - Least Privilege
+
+# ESP32 device: publish telemetry/status/audit, subscribe relay command
+user esp32_1
+topic write iot/esp32_1/telemetry
+topic write iot/esp32_1/relay/status
+topic write iot/esp32_1/audit
+topic read  iot/esp32_1/relay/set
+
+# Backend service: read telemetry/status/audit, publish relay commands
+user backend_user
+topic read  iot/+/telemetry
+topic read  iot/+/relay/status
+topic read  iot/+/audit
+topic write iot/+/relay/set
+
+# Dashboard user (read-only monitoring if connecting directly)
+user dashboard_user
+topic read iot/esp32_1/telemetry
+topic read iot/esp32_1/relay/status
+topic read iot/esp32_1/audit
