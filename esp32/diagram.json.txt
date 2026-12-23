@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "author": "ESP32 Final IoT Project",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 20, "left": -10, "attrs": {} },
+    { "type": "wokwi-dht22", "id": "dht1", "top": -15, "left": -135, "attrs": { "temperature": "-19", "humidity": "76" } },
+    { "type": "wokwi-relay-module", "id": "relay1", "top": -45, "left": 115, "attrs": {} },
+    { "type": "wokwi-resistor", "id": "r1", "top": 95, "left": 240, "rotate": 0, "attrs": { "value": "1000" } },
+    { "type": "wokwi-led", "id": "led_blue", "top": 60, "left": 335, "attrs": { "color": "blue", "label": "RELAY" } },
+    { "type": "wokwi-resistor", "id": "r2", "top": 20, "left": 240, "rotate": 0, "attrs": { "value": "1000" } },
+    { "type": "wokwi-led", "id": "led_red", "top": -15, "left": 335, "attrs": { "color": "red", "label": "SEC_ALERT" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "dht1:VCC", "esp:3V3", "red", [ "v0", "h35", "v20" ] ],
+    [ "dht1:GND", "esp:GND.2", "black", [ "v15", "h45" ] ],
+    [ "dht1:SDA", "esp:15", "green", [ "v35", "h130", "v-10" ] ],
+    [ "relay1:VCC", "esp:5V", "red", [ "h-15", "v215", "h-120" ] ],
+    [ "relay1:GND", "esp:GND.1", "black", [ "h-25", "v18", "h-15" ] ],
+    [ "relay1:IN", "esp:23", "green", [ "h-35", "v25" ] ],
+    [ "relay1:COM", "esp:5V", "red", [ "h20", "v225", "h-250" ] ],
+    [ "relay1:NO", "r1:1", "green", [ "h20", "v135" ] ],
+    [ "r1:2", "led_blue:A", "green", [ "h25" ] ],
+    [ "led_blue:C", "esp:GND.1", "black", [ "v30", "h-250" ] ],
+    [ "esp:22", "r2:1", "green", [ "h90", "v-25" ] ],
+    [ "r2:2", "led_red:A", "green", [ "h25" ] ],
+    [ "led_red:C", "esp:GND.1", "black", [ "v20", "h-240" ] ]
+  ],
+  "dependencies": {}
+}
